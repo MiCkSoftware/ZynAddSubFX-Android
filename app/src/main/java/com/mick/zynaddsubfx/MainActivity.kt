@@ -239,6 +239,7 @@ fun ZynAddSubFXApp(
         }
     }
     var currentDestination by rememberSaveable { mutableStateOf(AppDestinations.HOME) }
+    var showAbout by rememberSaveable { mutableStateOf(false) }
     var audioRunning by rememberSaveable { mutableStateOf(false) }
     var toneEnabled by rememberSaveable { mutableStateOf(false) }
     var actionStatus by rememberSaveable { mutableStateOf("Audio idle") }
@@ -745,7 +746,14 @@ fun ZynAddSubFXApp(
             )
         }
     } else {
-        Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
+        Scaffold(
+            modifier = Modifier.fillMaxSize(),
+            topBar = {
+                if (currentDestination == AppDestinations.HOME) {
+                    PlayAppBar { AboutAppButton { showAbout = true } }
+                }
+            },
+        ) { innerPadding ->
             if (currentDestination == AppDestinations.BANKS) {
                 BankBrowserScreen(
                     packagedPresets = packagedPresets,
@@ -930,6 +938,7 @@ fun ZynAddSubFXApp(
             }
         }
     }
+    if (showAbout) AboutAppDialog { showAbout = false }
 }
 
 enum class AppDestinations(
