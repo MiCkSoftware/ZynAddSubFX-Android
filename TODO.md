@@ -35,6 +35,7 @@ Iteration UX PAD : Amp / PAD / Frequency / Filter ; Spectrum puis Quality dans P
 - [x] 019 — Routages FX Part / Kit, Insert et System. Essais fonctionnels validés par Mick. [Bilan](docs/qa_fx_016_018.md#validation-utilisateur-des-routages-fx).
 - [x] 020 — Contrats et persistance XIZ/XMZ SUB, PAD et FX validés sur émulateur Android. [Rapport des tests](docs/qa_persistence_sub_pad_fx.md).
 - [ ] [021 — Validation finale audio/appareil ADD, SUB, PAD et FX](docs/backlog/021_qa_finale_audio_appareil.md) en cours sur Nokia X20. [Mesures, reprise audio corrigée et cas restants](docs/qa_finale_audio_appareil.md).
+- [ ] [022 — Pilotage de Zyn depuis HarmonyX](docs/backlog/022_harmonyx_zyn.md). Catalogue et jeu dans HarmonyX, avec le moteur de Zyn actif sans ouvrir son écran.
 
 A la fin de chaque implementation, mettre a jour TODO.md, TASKS.md et l'index, retirer les liens vers le prompt puis supprimer son fichier. Conserver les validations differees dans un rapport durable.
 
@@ -47,7 +48,8 @@ A la fin de chaque implementation, mettre a jour TODO.md, TASKS.md et l'index, r
 ## Feature à prévoir
 
 - [ ] Ajouter l’option utilisateur pour choisir le geste d’ouverture des menus de knobs. Le tap est actif par défaut.
-
+- mini keyboard: octave selector, 2 rows option
+- main keyboard 88 keys option
 - [ ] Valider à l’écoute les presets EQ intégrés. Les courbes disponibles sont Low Cut, Warm, Clarity, Telephone, Bass Boost, Mid Scoop, Air et Dark. Flat et Flat Legacy conservent les réglages des deux anciens indices.
 
 ## Small issues
@@ -61,7 +63,6 @@ A la fin de chaque implementation, mettre a jour TODO.md, TASKS.md et l'index, r
 - SUBsynth, PADsynth et FX : backlog executable detaille ci-dessous.
 - oscillator preview padding issue
 
-mini keyboard: octave selector, 2 rows option
 
 
 MISC-UX

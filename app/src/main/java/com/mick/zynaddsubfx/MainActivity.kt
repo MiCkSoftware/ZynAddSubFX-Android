@@ -60,6 +60,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableFloatStateOf
@@ -240,6 +241,8 @@ fun ZynAddSubFXApp(
     }
     var currentDestination by rememberSaveable { mutableStateOf(AppDestinations.HOME) }
     var showAbout by rememberSaveable { mutableStateOf(false) }
+    var showMidiSettings by rememberSaveable { mutableStateOf(false) }
+    var selectedMidiSource by rememberSaveable { mutableStateOf<String?>(null) }
     var audioRunning by rememberSaveable { mutableStateOf(false) }
     var toneEnabled by rememberSaveable { mutableStateOf(false) }
     var actionStatus by rememberSaveable { mutableStateOf("Audio idle") }
@@ -274,6 +277,7 @@ fun ZynAddSubFXApp(
     val statusText = remember(nativeStatus) { nativeStatus.toDisplayString() }
     val zynProbeText = remember(nativeStatus) { nativeStatus.zynProbeDisplayString() }
     val lifecycleOwner = LocalLifecycleOwner.current
+    var resumed by remember(lifecycleOwner) { mutableStateOf(false) }
     var autoStartAttempted by rememberSaveable { mutableStateOf(false) }
     var startupPresetRestoreAttempted by rememberSaveable { mutableStateOf(false) }
     var shouldResumeAudioAfterPause by rememberSaveable { mutableStateOf(false) }
@@ -283,6 +287,37 @@ fun ZynAddSubFXApp(
         partInspectors.firstOrNull { it.partIndex == selectedPlayPartIndex }?.receiveChannel?.coerceIn(0, 15) ?: 0
         else keyboardChannel
     var performance by remember(engine, performanceChannel) { mutableStateOf(PerformanceControls()) }
+    val updatePerformance by rememberUpdatedState { channel: Int, control: PerformanceControl, value: Int ->
+        val applied = engine.setPerformanceControl(channel, control, value)
+        if (applied && channel == performanceChannel) {
+            performance = when (control) {
+                PerformanceControl.TEMPO -> performance.copy(tempo = value)
+                PerformanceControl.PITCH -> performance.copy(pitch = value)
+                PerformanceControl.MODULATION -> performance.copy(modulation = value)
+                PerformanceControl.SUSTAIN -> performance.copy(sustain = value >= 64)
+            }
+        }
+        applied
+    }
+    val midi = remember(context, engine) {
+        MidiInput(
+            context,
+            canPlay = { resumed && audioRunning && !presetLoading && !audioRestarting },
+            isTouchNoteHeld = { channel, note -> heldNoteChannels[note] == channel },
+            noteOn = engine::noteOn,
+            noteOff = engine::noteOff,
+            setControl = { channel, control, value -> updatePerformance(channel, control, value) },
+        )
+    }
+    DisposableEffect(midi) {
+        midi.start()
+        onDispose { midi.stop() }
+    }
+    val activeMidiSource = if (resumed && audioRunning) {
+        midi.sources.firstOrNull { it.key == selectedMidiSource }
+    } else null
+    SideEffect { midi.connect(activeMidiSource) }
+
     fun refreshPerformance() { performance = engine.performanceSnapshot(performanceChannel) }
     fun releasePerformance(channel: Int) {
         engine.setPerformanceControl(channel, PerformanceControl.PITCH, 0)
@@ -299,14 +334,16 @@ fun ZynAddSubFXApp(
             val channel = if (keyboardChannel < 0) partInspectors.firstOrNull { it.partIndex == selectedPlayPartIndex }?.receiveChannel?.coerceIn(0, 15) ?: 0 else keyboardChannel
             heldNotes.add(effectiveNote)
             heldNoteChannels[effectiveNote] = channel
-            runCatching { engine.noteOn(channel, effectiveNote, keyboardVelocity) }
+            if (!midi.isNoteHeld(channel, effectiveNote)) {
+                runCatching { engine.noteOn(channel, effectiveNote, keyboardVelocity) }
+            }
         }
         heldNote = effectiveNote
     }
 
     fun releaseNote(effectiveNote: Int) {
         heldNoteChannels.remove(effectiveNote)?.let { channel ->
-            runCatching { engine.noteOff(channel, effectiveNote) }
+            if (!midi.isNoteHeld(channel, effectiveNote)) runCatching { engine.noteOff(channel, effectiveNote) }
         }
         heldNotes.removeAll { it == effectiveNote }
         if (heldNote == effectiveNote) {
@@ -317,8 +354,8 @@ fun ZynAddSubFXApp(
     fun releaseAllHeldNotes() {
         (heldNoteChannels.values.toSet() + performanceChannel).forEach { releasePerformance(it) }
         performance = performance.copy(pitch = 0, sustain = false)
-        heldNotes.distinct().forEach { note ->
-            heldNoteChannels[note]?.let { channel -> runCatching { engine.noteOff(channel, note) } }
+        heldNoteChannels.forEach { (note, channel) ->
+            if (!midi.isNoteHeld(channel, note)) runCatching { engine.noteOff(channel, note) }
         }
         heldNotes.clear()
         heldNoteChannels.clear()
@@ -466,6 +503,7 @@ fun ZynAddSubFXApp(
         } else {
             presetLoading = true
             actionStatus = "Loading preset: ${preset.displayName}…"
+            midi.releaseNotes()
             heldNotes.clear()
             heldNoteChannels.clear()
             heldNote = null
@@ -574,10 +612,12 @@ fun ZynAddSubFXApp(
     }
 
     val releaseNotesOnPause by rememberUpdatedState(::releaseAllHeldNotes)
-    DisposableEffect(lifecycleOwner, engine) {
+    DisposableEffect(lifecycleOwner, engine, midi) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_PAUSE -> {
+                    resumed = false
+                    midi.connect(null)
                     // A preset load can briefly close AAudio while Play still intends to keep it running.
                     shouldResumeAudioAfterPause = audioRunning ||
                         runCatching { engine.isAudioRunning() }.getOrDefault(false)
@@ -595,6 +635,7 @@ fun ZynAddSubFXApp(
                     audioRunning = false
                 }
                 Lifecycle.Event.ON_RESUME -> {
+                    resumed = true
                     if (shouldResumeAudioAfterPause) {
                         val ok = runCatching { engine.startAudio() }.getOrDefault(false)
                         audioRunning = runCatching { engine.isAudioRunning() }.getOrDefault(ok)
@@ -750,7 +791,10 @@ fun ZynAddSubFXApp(
             modifier = Modifier.fillMaxSize(),
             topBar = {
                 if (currentDestination == AppDestinations.HOME) {
-                    PlayAppBar { AboutAppButton { showAbout = true } }
+                    PlayAppBar {
+                        MidiSettingsButton { showMidiSettings = true }
+                        AboutAppButton { showAbout = true }
+                    }
                 }
             },
         ) { innerPadding ->
@@ -821,9 +865,11 @@ fun ZynAddSubFXApp(
                         releaseNote(effectiveNote)
                     },
                     onAllNotesOff = {
+                        midi.releaseNotes()
                         releaseAllHeldNotes()
                     },
                     onPanic = {
+                        midi.releaseNotes()
                         releasePerformance(performanceChannel)
                         runCatching { engine.panic() }
                         refreshPerformance()
@@ -845,6 +891,7 @@ fun ZynAddSubFXApp(
                     onRestartAudio = {
                         if (!audioRestarting) {
                             audioRestarting = true
+                            midi.releaseNotes()
                             releaseAllHeldNotes()
                             actionStatus = "Restarting audio…"
                             scope.launch {
@@ -884,14 +931,7 @@ fun ZynAddSubFXApp(
                     },
                     onKeyboardOctaveShiftChange = { keyboardOctaveShift = it.coerceIn(-2, 2) },
                     onPerformanceChange = { control, value ->
-                        if (engine.setPerformanceControl(performanceChannel, control, value)) {
-                            performance = when (control) {
-                                PerformanceControl.TEMPO -> performance.copy(tempo = value)
-                                PerformanceControl.PITCH -> performance.copy(pitch = value)
-                                PerformanceControl.MODULATION -> performance.copy(modulation = value)
-                                PerformanceControl.SUSTAIN -> performance.copy(sustain = value >= 64)
-                            }
-                        }
+                        updatePerformance(performanceChannel, control, value)
                     },
                     onPerformanceCommit = { refreshPerformance() },
                     onOpenFx = { currentDestination = AppDestinations.FX },
@@ -939,6 +979,17 @@ fun ZynAddSubFXApp(
         }
     }
     if (showAbout) AboutAppDialog { showAbout = false }
+    if (showMidiSettings) {
+        MidiSettingsDialog(
+            midi = midi,
+            selectedSource = selectedMidiSource,
+            onSelectSource = { source ->
+                selectedMidiSource = source
+                midi.selectAgain()
+            },
+            onDismiss = { showMidiSettings = false },
+        )
+    }
 }
 
 enum class AppDestinations(

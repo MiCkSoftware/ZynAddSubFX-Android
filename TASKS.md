@@ -2,7 +2,7 @@
 
 ## Vision
 Porter ZynAddSubFX en application Android standalone (sans VST), avec UX entièrement refaite en Jetpack Compose.
-Le support MIDI est differe apres le MVP sans MIDI.
+Le MIDI Android arrive après le MVP, au jalon M7.
 
 ## Contraintes / decisions initiales
 - Platforme cible: Android standalone
@@ -243,11 +243,13 @@ Priorites suivantes :
 - [ ] Corpus de tests de presets
 
 ### M7 - MIDI Android
-- [ ] Integrer Android MIDI API (priorite USB, puis BLE)
-- [ ] Mapper note on/off, CC, pitch bend, program change
-- [ ] UI de configuration MIDI
-- [ ] Gerer reconnexion peripheriques
+- [x] Intégrer l'entrée MIDI 1.0 via Android MIDI et sélectionner un port dans Settings.
+- [x] Recevoir les notes avec vélocité, la modulation, le sustain et le pitch bend.
+- [x] Vérifier le port MIDI virtuel sur émulateur Android 16 Ko. Signal audio mesuré, modulation, sustain et pitch bend reçus. Le passage sur Off relâche les contrôles actifs.
+- [ ] Qualifier les contrôleurs USB et BLE physiques, avec débranchement et reconnexion.
+- [ ] Mapper le changement de programme et la sélection de banque.
 - [ ] Tests latence / notes bloquees
+- [ ] [022 — Pilotage de Zyn depuis HarmonyX](docs/backlog/022_harmonyx_zyn.md)
 
 ### M8 - Portage fonctionnel avance / parite
 - [x] Completer SUB/PAD : lots 010 a 015 ; [bilan PAD et limites 020/021](docs/qa_padsynth_013_015.md)

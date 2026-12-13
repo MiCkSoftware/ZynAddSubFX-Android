@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<devices>
+    <device name="Test MIDI Controller">
+        <input-port />
+        <output-port />
+    </device>
+</devices>

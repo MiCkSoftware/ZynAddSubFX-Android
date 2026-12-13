@@ -16,7 +16,7 @@ application available on play store https://play.google.com/store/apps/details?i
 
 - Standalone Android app, no VST host integration
 - Current priority: engine/audio stability on Android, preset compatibility, then UX
-- MIDI support is not the first milestone yet
+- External MIDI 1.0 input is available from Settings on the Play screen.
 - The project should be considered experimental
 
 ## Repository Layout
